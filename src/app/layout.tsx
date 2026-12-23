@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Inter } from "next/font/google";
+import { Chakra_Petch, Inter } from "next/font/google";
 import { site } from "@/lib/site";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 
-const display = Archivo({ subsets: ["latin"], variable: "--font-archivo", axes: ["wdth"] });
+const display = Chakra_Petch({ subsets: ["latin"], variable: "--font-chakra", weight: ["500", "600", "700"] });
 const body = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 const title = "BeyondTheWeb (BTW) | Digital Innovation & Technology Agency";

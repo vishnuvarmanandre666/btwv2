@@ -2,7 +2,7 @@
  * Maps scroll position to the 3D scene. Any element with `data-shape` is a stop:
  * `data-x` slides the object sideways (fraction of screen width), `data-dim` fades it.
  */
-export type Stop = { shape: number; x: number; dim: number; start: number; end: number };
+export type Stop = { shape: number; x: number; dim: number; start: number; end: number; mid: number };
 
 let stops: Stop[] = [];
 
@@ -19,6 +19,7 @@ export function measureStops() {
       dim: Number(el.dataset.dim ?? 1),
       start: top + pad,
       end: top + height - pad,
+      mid: top + height / 2,
     };
   });
 }

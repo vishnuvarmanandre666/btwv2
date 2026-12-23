@@ -3,7 +3,9 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { buildShapes, faceGeometry, faceXYZ, FACE_SIZE } from "./shapes";
+import { ParticleHead } from "./ParticleHead";
+import { Universe } from "./Universe";
+import { buildShapes, faceXYZ, FACE_SIZE } from "./shapes";
 import { greet, voice } from "@/lib/speak";
 import { readStage } from "@/lib/stage";
 
@@ -66,53 +68,6 @@ const pointsFragment = /* glsl */ `
   }
 `;
 
-const faceVertex = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const faceFragment = /* glsl */ `
-  uniform sampler2D uMap;
-  uniform float uTime, uDissolve, uReveal, uTalk;
-  uniform vec2 uLight;
-  varying vec2 vUv;
-
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-
-  void main() {
-    // While speaking, the lower lip and chin drop a little.
-    vec2 m = (vUv - vec2(0.497, 0.335)) / vec2(0.085, 0.045);
-    float jaw = exp(-dot(m, m)) * smoothstep(0.352, 0.34, vUv.y);
-    vec2 uv = vUv + vec2(0.0, jaw * uTalk * 0.022);
-    vec3 c = texture2D(uMap, uv).rgb;
-    float gap = (vUv.x - 0.497) / 0.055;
-    float open = exp(-gap * gap - pow((vUv.y - 0.343) / (0.002 + uTalk * 0.008), 2.0));
-    c *= 1.0 - open * uTalk * 0.9;
-    float lum = dot(c, vec3(0.333));
-    float alpha = smoothstep(0.012, 0.07, lum);
-
-    // Break apart in small cells as the particles take over.
-    float n = hash(floor(vUv * 190.0));
-    if (n < uDissolve) discard;
-    float ember = smoothstep(0.08, 0.0, n - uDissolve) * step(0.001, uDissolve);
-
-    // A key light that follows the pointer, plus a passing scan line.
-    float key = exp(-dot(vUv - uLight, vUv - uLight) * 7.0);
-    c *= 0.82 + key * 0.45;
-    float scan = exp(-pow((vUv.y - fract(uTime * 0.11) * 1.6 + 0.3) * 55.0, 2.0));
-    c += vec3(0.55, 0.72, 0.95) * scan * lum * 0.7;
-    c += ember * lum * 2.0;
-
-    // Boot reveal from the chin upwards.
-    float reveal = smoothstep(uReveal, uReveal - 0.08, vUv.y);
-    c += vec3(0.8) * smoothstep(0.03, 0.0, abs(vUv.y - uReveal)) * lum * 2.0;
-    gl_FragColor = vec4(c, alpha * reveal);
-  }
-`;
-
 const smooth = (a: number, b: number, v: number) => THREE.MathUtils.smoothstep(v, a, b);
 
 /** Soft radial sprite used for the glowing eyes and the backlight. */
@@ -156,8 +111,6 @@ function World({ robot, mark, side }: { robot: HTMLImageElement; mark: HTMLImage
     return { texture, index, seed, position: new Float32Array(count * 3) };
   }, [robot, mark, count, side]);
 
-  const geometry = useMemo(faceGeometry, []);
-
   const glow = useMemo(glowTexture, []);
 
   const pointUniforms = useMemo(
@@ -175,20 +128,6 @@ function World({ robot, mark, side }: { robot: HTMLImageElement; mark: HTMLImage
     }),
     [data, side],
   );
-
-  const faceUniforms = useMemo(() => {
-    const map = new THREE.Texture(robot);
-    map.anisotropy = 8;
-    map.needsUpdate = true;
-    return {
-      uMap: { value: map },
-      uTime: { value: 0 },
-      uDissolve: { value: 0 },
-      uReveal: { value: 0 },
-      uTalk: { value: 0 },
-      uLight: { value: new THREE.Vector2(0.5, 0.7) },
-    };
-  }, [robot]);
 
   // The canvas sits behind the page, so listen on the window.
   useEffect(() => {
@@ -259,13 +198,19 @@ function World({ robot, mark, side }: { robot: HTMLImageElement; mark: HTMLImage
     const lift = narrow ? 0.14 * (1 - hero) : hero * 0.01;
     const shrink = hero * (narrow ? 0.06 : 0.16);
     g.position.x = s.x;
-    g.position.y = viewport.height * THREE.MathUtils.lerp(lift, narrow ? 0.2 : 0.21, atLogo);
+    g.position.y = viewport.height * THREE.MathUtils.lerp(lift, narrow ? 0.2 : 0.23, atLogo);
+    // The logo scrolls away with its section, so it never slides over the text.
+    if (atLogo && to) {
+      const contact = from?.shape === 10 ? from : to;
+      const past = Math.max(0, window.scrollY + window.innerHeight / 2 - contact.mid);
+      g.position.y += atLogo * (past / window.innerHeight) * viewport.height;
+    }
     g.scale.setScalar(Math.min(1, viewport.width / (narrow ? 4.7 : 6)) * (1 - atLogo * 0.42) * (1 - shrink));
 
     // Face and logo stay readable; the other shapes turn freely.
     const calm = Math.max(atFace, atLogo);
-    spin.current!.rotation.y = s.px * 0.28 + Math.sin(time * 0.35) * THREE.MathUtils.lerp(0.55, 0.07, calm);
-    spin.current!.rotation.x = -s.py * 0.14 + (1 - calm) * 0.12;
+    spin.current!.rotation.y = s.px * THREE.MathUtils.lerp(0.28, 0.55, atFace) + Math.sin(time * 0.35) * THREE.MathUtils.lerp(0.55, 0.02, calm);
+    spin.current!.rotation.x = -s.py * THREE.MathUtils.lerp(0.14, 0.28, atFace) + (1 - calm) * 0.12;
 
     const p = points.current!.uniforms;
     p.uFrom.value = from?.shape ?? 0;
@@ -274,15 +219,16 @@ function World({ robot, mark, side }: { robot: HTMLImageElement; mark: HTMLImage
     p.uTime.value = time;
     p.uIntro.value = s.intro;
     p.uSize.value = (narrow ? 2.1 : 2.4) * dpr;
-    p.uOpacity.value = THREE.MathUtils.lerp(s.dim, 0.16, solid);
+    p.uOpacity.value = THREE.MathUtils.lerp(s.dim, 0.08, solid);
     if (pointer.current.moved) p.uPointer.value.set(pointer.current.x, pointer.current.y);
     else p.uPointer.value.set(9, 9);
 
     const f = skin.current!.uniforms;
     f.uTime.value = time;
-    f.uDissolve.value = 1 - solid;
-    f.uReveal.value = smooth(0.25, 1, s.intro) * 1.1;
-    f.uLight.value.set(0.5 + s.px * 0.35, 0.6 + s.py * 0.3);
+    f.uForm.value = s.intro;
+    f.uScatter.value = 1 - solid;
+    f.uOpacity.value = smooth(0, 0.6, solid);
+    f.uLight.value.set(0.5 + s.px * 0.35, 0.4 - s.py * 0.3);
     bust.current!.visible = solid > 0.001;
 
     const awake = smooth(0.7, 1, s.intro) * solid;
@@ -307,20 +253,20 @@ function World({ robot, mark, side }: { robot: HTMLImageElement; mark: HTMLImage
   });
 
   return (
+    <>
+    <Universe count={side > 200 ? 1600 : 800} />
     <group ref={rig}>
       <sprite position={[0, 0.4, -2]} scale={[9, 9, 1]}>
         <spriteMaterial ref={halo} map={glow} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
       </sprite>
       <group ref={spin}>
         <group ref={bust}>
-          <mesh geometry={geometry}>
-            <shaderMaterial ref={skin} uniforms={faceUniforms} vertexShader={faceVertex} fragmentShader={faceFragment} transparent />
-          </mesh>
+          <ParticleHead ref={skin} image={robot} grid={side > 200 ? 380 : 260} />
           <group ref={eyes}>
             {[398, 606].map((u) => {
               const [x, y, z] = faceXYZ(u, 437);
               return (
-                <sprite key={u} position={[x, y, z + 0.12]} scale={[0.62, 0.62, 1]}>
+                <sprite key={u} renderOrder={1} position={[x, y, z + 0.12]} scale={[0.95, 0.95, 1]}>
                   <spriteMaterial map={glow} transparent opacity={0} depthWrite={false} depthTest={false} blending={THREE.AdditiveBlending} />
                 </sprite>
               );
@@ -346,6 +292,7 @@ function World({ robot, mark, side }: { robot: HTMLImageElement; mark: HTMLImage
         </points>
       </group>
     </group>
+    </>
   );
 }
 

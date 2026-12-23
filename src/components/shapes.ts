@@ -3,8 +3,6 @@
  * points; each point is x, y, z, brightness. The index matches `data-shape` in the page.
  */
 
-import { PlaneGeometry } from "three";
-
 export const FACE_SIZE = 6.2;
 
 type Point = [number, number, number, number];
@@ -33,17 +31,6 @@ export function faceDepth(u: number, v: number): number {
 
 export function faceXYZ(u: number, v: number): [number, number, number] {
   return [(u / 1000 - 0.5) * FACE_SIZE, (0.49 - v / 1000) * FACE_SIZE, faceDepth(u, v) - 0.6];
-}
-
-/** The robot head as a relief mesh carrying the source image. */
-export function faceGeometry() {
-  const plane = new PlaneGeometry(FACE_SIZE, FACE_SIZE, 220, 220);
-  const position = plane.attributes.position;
-  const uv = plane.attributes.uv;
-  for (let i = 0; i < position.count; i++) {
-    position.setXYZ(i, ...faceXYZ(uv.getX(i) * 1000, (1 - uv.getY(i)) * 1000));
-  }
-  return plane;
 }
 
 function pixels(image: HTMLImageElement, size: number) {

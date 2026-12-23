@@ -2,7 +2,7 @@
 
 @theme inline {
   --color-mist: #a9adb6;
-  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-chakra), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -20,26 +20,17 @@
   padding-inline: clamp(1.25rem, 4vw, 3.5rem);
 }
 
-/* Heavy, wide and slightly slanted, to match the logo. */
+/* Squared, technical lettering to match the robot. */
 @utility display {
   font-family: var(--font-display);
-  font-weight: 850;
-  font-stretch: 112%;
-  font-style: oblique 8deg;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: -0.025em;
-  line-height: 0.95;
-}
-
-@utility chrome {
-  background: linear-gradient(178deg, #fff 30%, #6d727c 52%, #f4f6fa 68%, #9aa0ab);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  padding-inline-end: 0.08em;
+  letter-spacing: 0;
+  line-height: 1;
 }
 
 @utility hud {
+  font-family: var(--font-display);
   font-size: 0.7rem;
   font-weight: 500;
   letter-spacing: 0.26em;
@@ -57,6 +48,7 @@
   }
 
   .btn {
+    font-family: var(--font-display);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -134,6 +126,33 @@
 .js.in-intro #home .wipe { clip-path: inset(0 100% 0 0); opacity: 0; transition: none; }
 .wipe { clip-path: inset(-20% -5% -20% -5%); }
 
+/*
+ * Floating service copy. Three movements share each line without fighting:
+ * the block bobs (animation), lines separate with scroll (transform)
+ * and they drift into focus on arrival (translate, opacity, blur).
+ */
+.floating {
+  text-shadow: 0 2px 18px #000, 0 0 4px #000;
+  animation: bob 7s ease-in-out infinite alternate;
+}
+.js .reveal.floating { opacity: 1; translate: none; }
+.floating .fl {
+  transform: translate3d(0, calc(var(--in, 0) * var(--depth) + var(--out, 0) * 40px), 0);
+  transition:
+    opacity 1.2s cubic-bezier(0.22, 1, 0.36, 1),
+    translate 1.6s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--i) * 90ms);
+}
+.js .floating:not(.in) .fl { opacity: 0; translate: 0 56px; filter: blur(10px); transition: none; }
+
+@keyframes bob { from { translate: 0 -7px; } to { translate: 0 7px; } }
+
+/* On phones the copy sits over the 3D shape, so shade the lower screen softly. */
+@media (max-width: 767px) {
+  .service { background: linear-gradient(to bottom, transparent 18%, rgb(0 0 0 / 0.72) 45%, rgb(0 0 0 / 0.72) 90%, transparent); }
+}
+
 /* Robotic pointing hand for mouse users. */
 @media (hover: hover) and (pointer: fine) {
   *, *::before, *::after { cursor: url("/cursor.svg") 8 4, auto; }
@@ -143,6 +162,7 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .js .reveal { opacity: 1; translate: none; }
+  .js .floating .fl { opacity: 1 !important; translate: none !important; filter: none !important; transform: none !important; }
   .js .word > span { translate: none !important; rotate: none !important; }
   .js .wipe { clip-path: none !important; opacity: 1 !important; }
 }

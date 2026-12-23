@@ -1,9 +1,11 @@
 "use client";
 
 import { Canvas, useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { faceGeometry, faceXYZ } from "./shapes";
+import { ParticleHead } from "./ParticleHead";
+import { faceXYZ } from "./shapes";
+import { Universe } from "./Universe";
 
 const smooth = (a: number, b: number, v: number) => THREE.MathUtils.smoothstep(v, a, b);
 const lerp = THREE.MathUtils.lerp;
@@ -13,17 +15,6 @@ const uvVertex = /* glsl */ `
   void main() {
     vUv = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const headFragment = /* glsl */ `
-  uniform sampler2D uMap;
-  uniform float uOpacity;
-  varying vec2 vUv;
-  void main() {
-    vec3 c = texture2D(uMap, vUv).rgb;
-    float alpha = smoothstep(0.012, 0.07, dot(c, vec3(0.333)));
-    gl_FragColor = vec4(c, alpha * uOpacity);
   }
 `;
 
@@ -168,20 +159,21 @@ function Flight({ image, progress }: Props) {
   const glows = useRef<THREE.Group>(null);
   const core = useRef<THREE.SpriteMaterial>(null);
   const eased = useRef(progress.current);
+  const pointer = useRef({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      pointer.current.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.current.y = 1 - (e.clientY / window.innerHeight) * 2;
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => window.removeEventListener("pointermove", move);
+  }, []);
 
   // The world is arranged so the eye we fly into sits at the origin.
   const eye = useMemo(() => new THREE.Vector3(...faceXYZ(606, 437)), []);
-  const geometry = useMemo(faceGeometry, []);
   const world = useMemo(eyeWorld, []);
   const glow = useMemo(glowTexture, []);
-  const map = useMemo(() => {
-    const texture = new THREE.Texture(image);
-    texture.anisotropy = 8;
-    texture.needsUpdate = true;
-    return texture;
-  }, [image]);
-
-  const headUniforms = useMemo(() => ({ uMap: { value: map }, uOpacity: { value: 0 } }), [map]);
   const irisUniforms = useMemo(() => ({ uOpacity: { value: 0 }, uPupil: { value: 0.22 }, uTime: { value: 0 } }), []);
   const lineUniforms = useMemo(() => ({ uTime: { value: 0 }, uSize: { value: 1 }, uShow: { value: 0 } }), []);
   const dotUniforms = useMemo(() => ({ uTime: { value: 0 }, uSize: { value: 1 }, uShow: { value: 0 } }), []);
@@ -190,7 +182,7 @@ function Flight({ image, progress }: Props) {
     eased.current += (progress.current - eased.current) * (1 - Math.exp(-Math.min(delta, 0.05) * 7));
     const p = eased.current;
     const time = clock.elapsedTime;
-    const boot = smooth(0.2, 2, time);
+    const boot = smooth(1.6, 3, time);
 
     // 1. Approach the eye. Distance shrinks exponentially so the zoom feels even.
     const far = Math.max(7.4, 3.7 / viewport.aspect);
@@ -204,12 +196,23 @@ function Flight({ image, progress }: Props) {
     camera.rotation.z = travel * 1.1;
 
     const inside = smooth(0.34, 0.46, p);
-    head.current!.visible = p < 0.46;
-    headMaterial.current!.uniforms.uOpacity.value = (1 - inside) * boot;
+    // Look towards the cursor, facing front again before the camera reaches the eye.
+    const look = 1 - smooth(0.02, 0.14, p);
+    const turn = 1 - Math.exp(-Math.min(delta, 0.05) * 6);
+    const rotation = head.current!.rotation;
+    rotation.y += (pointer.current.x * 0.55 * look - rotation.y) * turn;
+    rotation.x += (-pointer.current.y * 0.28 * look - rotation.x) * turn;
+
+    head.current!.visible = p < 0.48;
+    const skin = headMaterial.current!.uniforms;
+    skin.uTime.value = time;
+    skin.uForm.value = smooth(0.1, 3, time);
+    skin.uScatter.value = smooth(0.33, 0.47, p);
+    skin.uOpacity.value = 1 - inside;
 
     const iris = irisMaterial.current!.uniforms;
     iris.uTime.value = time;
-    iris.uOpacity.value = smooth(0.1, 0.3, p);
+    iris.uOpacity.value = smooth(0.14, 0.32, p);
     iris.uPupil.value = lerp(0.2, 1, smooth(0.32, 0.46, p));
 
     for (const material of [lineMaterial.current!, dotMaterial.current!]) {
@@ -226,16 +229,15 @@ function Flight({ image, progress }: Props) {
 
   return (
     <>
+      <Universe count={window.innerWidth < 768 ? 900 : 2000} />
       <group position={[-eye.x, -eye.y, -eye.z - 0.1]}>
         <group ref={head}>
-          <mesh geometry={geometry}>
-            <shaderMaterial ref={headMaterial} uniforms={headUniforms} vertexShader={uvVertex} fragmentShader={headFragment} transparent />
-          </mesh>
+          <ParticleHead ref={headMaterial} image={image} grid={window.innerWidth < 768 ? 300 : 420} />
           <group ref={glows}>
             {[398, 606].map((u) => {
               const [x, y, z] = faceXYZ(u, 437);
               return (
-                <sprite key={u} position={[x, y, z + 0.12]} scale={[0.62, 0.62, 1]}>
+                <sprite key={u} renderOrder={1} position={[x, y, z + 0.12]} scale={[0.95, 0.95, 1]}>
                   <spriteMaterial map={glow} transparent opacity={0} depthWrite={false} depthTest={false} blending={THREE.AdditiveBlending} />
                 </sprite>
               );

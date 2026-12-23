@@ -55,10 +55,28 @@ export function Stage() {
 
     const lenis = reduced ? null : new Lenis({ autoRaf: true, anchors: true, lerp: 0.09 });
 
+    // Ease each floating block towards its distance from screen centre.
+    const blocks = Array.from(document.querySelectorAll<HTMLElement>(".floating"), (el) => ({ el, p: 0 }));
+    let frame = 0;
+    const drift = () => {
+      const vh = window.innerHeight;
+      for (const block of blocks) {
+        const rect = block.el.getBoundingClientRect();
+        if (rect.bottom < -vh || rect.top > vh * 2) continue;
+        const target = Math.max(-1, Math.min(1, (rect.top + rect.height / 2 - vh / 2) / vh));
+        block.p += (target - block.p) * 0.08;
+        block.el.style.setProperty("--in", Math.max(0, block.p).toFixed(4));
+        block.el.style.setProperty("--out", Math.min(0, block.p).toFixed(4));
+      }
+      frame = requestAnimationFrame(drift);
+    };
+    if (!reduced) frame = requestAnimationFrame(drift);
+
     if (reduced || !document.createElement("canvas").getContext("webgl2")) setFallback(true);
     else Promise.all([load("/robot.jpg"), load("/logo.png")]).then(setImages, () => setFallback(true));
 
     return () => {
+      cancelAnimationFrame(frame);
       resize.disconnect();
       reveal.disconnect();
       window.removeEventListener("resize", measureStops);
