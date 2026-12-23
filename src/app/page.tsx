@@ -1,11 +1,22 @@
 /* eslint-disable @next/next/no-img-element */
+import type { Metadata } from "next";
+import Link from "next/link";
 import { Opening } from "@/components/Opening";
 import { Socials } from "@/components/Socials";
 import { Stage } from "@/components/Stage";
 import { Words } from "@/components/Words";
+import { jsonLd, organization, organizationId, servicePages } from "@/lib/seo";
 import { services } from "@/lib/services";
 import { nav, site } from "@/lib/site";
 import { messages, whatsappUrl } from "@/lib/whatsapp";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+const structuredData = jsonLd([
+  organization,
+  { "@type": "WebSite", url: site.url, name: site.name, publisher: { "@id": organizationId } },
+  ...servicePages.map((s) => ({ "@type": "Service", name: s.title, url: `${site.url}${s.path}`, provider: { "@id": organizationId } })),
+]);
 
 const why = [
   ["Innovation First", "We question the obvious answer and look for the better one, then test it with a prototype before you commit."],
@@ -33,6 +44,7 @@ function Chat({ message = messages.general, className = "btn", children }: { mes
 export default function Home() {
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData }} />
       <Stage />
       <div aria-hidden="true" className="vignette" />
       <div aria-hidden="true" className="grain" />
@@ -139,6 +151,9 @@ export default function Home() {
                         <span className="hidden group-open:inline">− Show less</span>
                       </summary>
                       <p className="mt-3 leading-relaxed text-mist">{s.detail}</p>
+                      <Link href={servicePages[i].path} className="hud mt-3 inline-block underline underline-offset-4 hover:text-white">
+                        More about {s.short}
+                      </Link>
                     </details>
                     <div className="fl mt-6" style={{ "--i": 8, "--depth": "230px" } as React.CSSProperties}>
                       <Chat message={s.message} className="btn btn-ghost">
@@ -220,11 +235,11 @@ export default function Home() {
             <Socials className="mt-6" />
           </div>
           <ul className="grid grid-cols-2 content-start gap-x-12 gap-y-2 text-sm text-mist">
-            {services.map((s) => (
+            {servicePages.map((s) => (
               <li key={s.id}>
-                <a href={`#service-${s.id}`} className="hover:text-white">
+                <Link href={s.path} className="hover:text-white">
                   {s.short}
-                </a>
+                </Link>
               </li>
             ))}
             <li>
